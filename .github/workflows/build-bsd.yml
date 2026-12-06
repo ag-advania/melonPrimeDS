@@ -29,10 +29,27 @@ jobs:
         include:
           - flavor: freebsd
             os_name: FreeBSD
-            install_deps: >
-              pkg install -y cmake kf6-extra-cmake-modules pkgconf ninja
-              qt6-base qt6-multimedia qt6-svg sdl2 libarchive zstd enet
-              faad2 zip vulkan-headers vulkan-loader python3
+            # MELONPRIME_FREEBSD_PKG_RETRY_V1
+            # Bound each attempt inside the VM so a stalled download can be retried.
+            # Keep the package cache between attempts and fail after the final error.
+            install_deps: |
+              set -eu
+              attempt=1
+              while :; do
+                if timeout -k 30s 30m pkg install -y cmake kf6-extra-cmake-modules pkgconf ninja \
+                  qt6-base qt6-multimedia qt6-svg sdl2 libarchive zstd enet \
+                  faad2 zip vulkan-headers vulkan-loader python3; then
+                  exit 0
+                else
+                  status=$?
+                fi
+                echo "pkg install attempt $attempt failed (exit $status)" >&2
+                if [ "$attempt" -eq 3 ]; then
+                  exit "$status"
+                fi
+                sleep "$((attempt * 10))"
+                attempt=$((attempt + 1))
+              done
 
           - flavor: netbsd
             os_name: NetBSD
@@ -197,7 +214,8 @@ jobs:
       with: *vm_start_with
 
     - name: Install dependencies
-      timeout-minutes: 30
+      # FreeBSD: three 30-minute attempts, termination grace and retry delays.
+      timeout-minutes: ${{ matrix.flavor == 'freebsd' && 100 || 30 }}
       run: ${{ matrix.install_deps }}
 
     - name: Audit renderer telemetry zero-overhead contract
@@ -237,6 +255,7 @@ jobs:
       run: cat /var/db/pkgin/pkg_install-err.log || true
 
     - name: Configure
+      id: configure
       run: |
         set -eu
         configure_log=/tmp/melonprime-bsd-vulkan-configure.log
@@ -377,14 +396,14 @@ jobs:
           --target melonprime_vulkan_present_pacer_dispatch_check --parallel 1
 
     - name: Run production Vulkan retire-frame mapping test
-      if: always()
+      if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
       run: |
         set -eu
         cmake --build /tmp/build \
           --target melonprime_vulkan_frame_retire_check --parallel 1
 
     - name: Build BSD release tree
-      if: always()
+      if: ${{ !cancelled() && steps.configure.outcome == 'success' }}
       run: |
         cmake --build /tmp/build --parallel 1
 
