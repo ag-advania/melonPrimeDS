@@ -94,6 +94,7 @@ public:
     ~MelonPrimeInputConfig();
 
     void saveConfig();
+    bool validateAimYAxisScale();
     void restoreVisualSnapshot();
     void snapshotVisualConfig();
     void refreshAfterHudEditSave();
@@ -175,11 +176,14 @@ private:
     // a combo/spin/slider while scrolling does not change its value.
     void installWheelScrollGuards();
     void updateAimControlsForStylusMode(bool stylusEnabled);
+    void loadAimYAxisScale(Config::Table& instcfg);
+    void saveAimYAxisScale(Config::Table& instcfg);
+    void updateAimYAxisScaleEditor();
 
     // ── Non-HUD settings binding table (Phase 5b) ───────────────────────────
     // One row per symmetric simple setting; drives both load and save so the
     // two sides can never drift. Storage key names are unchanged.
-    enum class SettingKind { CheckBool, CheckBoolInverted, ComboIndexInt, SpinInt, DoubleSpinDouble }; // MELONPRIME_DISABLE_CHECKBOX_SEMANTICS_V15
+    enum class SettingKind { CheckBool, CheckBoolInverted, ComboIndexInt, SpinInt, DoubleSpinDouble, AimYAxisScale }; // MELONPRIME_DISABLE_CHECKBOX_SEMANTICS_V15
     struct SettingBinding { const char* key; SettingKind kind; QWidget* widget; };
     // Built once in setupSensitivityAndToggles (after setupUi) in code order.
     std::vector<SettingBinding> m_settingBindings;

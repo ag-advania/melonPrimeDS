@@ -23,6 +23,7 @@ class ScreenPanel;  // P-3: forward decl for cached panel pointer
 #include "MelonPrimeRuntimeConfig.h"
 #include "MelonPrimeGameSettings.h"
 #include "MelonPrimeDef.h"
+#include "MelonPrimeAimScale.h"
 #include "MelonPrimeGameRomAddrTable.h"
 #include "MelonPrimeBattleFlowState.h"
 #include "MelonPrimeZoomState.h"
@@ -522,15 +523,15 @@ namespace MelonPrime {
         uint32_t m_aimBlockBits = 0;
 
         // =============================================================
-        // Fixed-point aim pipeline (Q14 = 14-bit fractional).
+        // Fixed-point aim pipeline (Q32 = 32-bit fractional).
         // Pure integer path replaces float: IMUL x2 + SAR x2 vs CVTSI2SS x2 + MULSS x2 + CVTTSS2SI x2
         // =============================================================
-        static constexpr int AIM_FRAC_BITS = 14;
-        static constexpr int64_t AIM_ONE_FP = 1LL << AIM_FRAC_BITS;
+        static constexpr int AIM_FRAC_BITS = AimScale::kFractionBits;
+        static constexpr int64_t AIM_ONE_FP = AimScale::kOne;
 
-        // P-18: Direct path uses >> 12 instead of >> 14 then << 2.
+        // P-18: Direct path uses >> (AIM_FRAC_BITS - 2) instead of truncating first.
         // This preserves 2 extra fractional bits, giving 4x resolution (±1 vs ±4).
-        static constexpr int AIM_DIRECT_BITS = AIM_FRAC_BITS - 2;  // 12
+        static constexpr int AIM_DIRECT_BITS = AimScale::kDirectBits;
 
         // P-18c: Residual clamp. Set to the largest residual whose per-frame
         // output still fits the signed-16-bit aim register. The direct path emits
@@ -547,16 +548,16 @@ namespace MelonPrime {
         //     single-frame delta spike (alt-tab/sensor burst), which would flip
         //     the aim direction. Such a spike is capped here, not spread across
         //     frames.
-        static constexpr int64_t AIM_MAX_RESIDUAL = 32767LL << AIM_DIRECT_BITS;
+        static constexpr int64_t AIM_MAX_RESIDUAL = AimScale::kMaxResidual;
 
-        int32_t  m_aimFixedScaleX = 164;
-        int32_t  m_aimFixedScaleY = 218;
-        int32_t  m_aimEffectiveFixedScaleX = 164;
-        int32_t  m_aimEffectiveFixedScaleY = 218;
-        int64_t  m_aimFixedAdjust = 8192;
+        int64_t  m_aimFixedScaleX = AimScale::Quantize(0.01);
+        int64_t  m_aimFixedScaleY = AimScale::Quantize(0.01 * AimScale::kEqual);
+        int64_t  m_aimEffectiveFixedScaleX = m_aimFixedScaleX;
+        int64_t  m_aimEffectiveFixedScaleY = m_aimFixedScaleY;
+        int64_t  m_aimFixedAdjust = AIM_ONE_FP / 2;
         int64_t  m_aimFixedSnapThresh = AIM_ONE_FP;
 
-        // P-17: Sub-pixel residual accumulators (Q14 fixed-point).
+        // P-17: Sub-pixel residual accumulators (Q32 fixed-point).
         // Carry fractional remainder across frames for smooth slow-speed aiming.
         int64_t  m_aimResidualX = 0;
         int64_t  m_aimResidualY = 0;
@@ -566,8 +567,8 @@ namespace MelonPrime {
         bool     m_disableMphAimSmoothing = false;
         bool     m_enableAimAccumulator = false;
         bool     m_enableZoomAimScale = false;
-        uint32_t m_zoomAimScaleQ14 = static_cast<uint32_t>(AIM_ONE_FP);
-        uint32_t m_activeZoomAimScaleQ14 = static_cast<uint32_t>(AIM_ONE_FP);
+        int m_zoomAimScalePercent = 100;
+        int m_activeZoomAimScalePercent = 100;
         bool     m_enableNativeAimDeltaHook = false; // true when mode != 0
         int8_t   m_nativeAimHookMode = 0;  // 0=off 1=RegisterInject 2=FoldDerived
         int8_t   m_lowLatencyAimMode = 0;  // 0=off 1=ImmediateSync 2=MoonLikeAim 3=legacy FpsCameraLock
@@ -940,14 +941,14 @@ namespace MelonPrime {
         // Current raw movement is read directly from FrameInputState; no
         // delayed duplicate sample is stored. // MELONPRIME_MORPH_BOOST_CURRENT_FRAME_RAW_V13
 
-        // Cold: float intermediates (config change only)
-        float    m_aimSensiFactor = 0.01f;
-        float    m_aimCombinedY = 0.013333333f;
-        float    m_aimAdjust = 0.5f;
+        // Cold: double intermediates (config change only)
+        double   m_aimSensiFactor = 0.01;
+        double   m_aimCombinedY = 0.01 * AimScale::kEqual;
+        double   m_aimAdjust = 0.5;
         // Phase 5: EmuThread-owned raw aim config used by the sensitivity
         // hotkey. Config::Table remains a cold reload/persistence boundary.
         int      m_runtimeAimSensitivity = 1;
-        float    m_runtimeAimYScale = 1.0f;
+        double   m_runtimeAimYScale = AimScale::kEqual;
         MenuGameSettingsSnapshot m_menuGameSettings{};
 
         // --- Damage Notify Purple ---

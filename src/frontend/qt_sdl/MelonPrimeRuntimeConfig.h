@@ -26,18 +26,18 @@ namespace MelonPrime {
 // writing Config::Table. AimAdjust remains structurally excluded.
 struct AimSensitivitySnapshot {
     int aimSensitivity = 1;
-    float aimYScale = 1.0f;
-    float aimSensiFactor = 1.0f;
-    float aimCombinedY = 1.0f;
+    double aimYScale = 1.0;
+    double aimSensiFactor = 1.0;
+    double aimCombinedY = 1.0;
 };
 
 // Complete aim snapshot used by the normal config reload boundary.
 struct AimConfigSnapshot {
     int aimSensitivity = 1;
-    float aimYScale = 1.0f;
-    float aimSensiFactor = 0.f;
-    float aimCombinedY = 0.f;
-    float aimAdjust = 0.f;
+    double aimYScale = 1.0;
+    double aimSensiFactor = 0.0;
+    double aimCombinedY = 0.0;
+    double aimAdjust = 0.0;
 };
 
 // Values used by the focused out-of-game reconciliation path. Config::Table
@@ -103,7 +103,7 @@ struct RuntimeConfigSnapshot {
     bool directInvocationZoom = false;
 
     bool zoomAimScaleEnable = false;
-    uint32_t zoomAimScaleQ14 = 1u << 14;
+    int zoomAimScalePercent = 100;
 
     // Mouse-mode Morph Ball swipe hierarchy. Parent defaults ON; custom raw
     // threshold defaults OFF, preserving the game's internal swipe amount.

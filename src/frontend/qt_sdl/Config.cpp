@@ -33,6 +33,8 @@
 
 #ifdef MELONPRIME_DS
 #include "MelonPrimeDef.h"
+#include "MelonPrimeAimScale.h"
+#include <limits>
 #include "MelonPrimeHudPropSchema.inc"
 #endif
 
@@ -98,6 +100,7 @@ namespace Config
     #ifdef MELONPRIME_DS
         /* MelonPrimeDS { */ // Sensitivity & Custom Hotkeys
         {"Instance*.Metroid.Sensitivity.Aim", 63},
+        {"Instance*.Metroid.Sensitivity.AimYAxisScaleMode", static_cast<int>(MelonPrime::AimScale::Mode::Equal)},
         {"Instance*.Metroid.Sensitivity.MorphBoostMouse", 100}, // legacy V7-V10 percentage key
         {"Instance*.Metroid.Input.MorphBoostSwipeDistance", 90}, // MELONPRIME_MORPH_BOOST_REQUIRED_MOVEMENT_V11
         {"Instance*.Metroid.Aim.ZoomScale.Percent", 75},
@@ -370,7 +373,7 @@ namespace Config
         {"SlowmoFPS", 30.0},
     #ifdef MELONPRIME_DS
         {"Instance*.Metroid.Sensitivity.Mph", -3.000},
-        {"Instance*.Metroid.Sensitivity.AimYAxisScale", 1.942900},
+        {"Instance*.Metroid.Sensitivity.AimYAxisScale", MelonPrime::AimScale::kEqual},
         {"Instance*.Metroid.Aim.Adjust", 0.010000},
         /* MelonPrimeDS Visual double defaults are generated from MelonPrimeHudPropSchema.inc. */
         MP_HUD_PROP_SCHEMA_DOUBLE(MP_HUD_DEFAULT_ENTRY)
@@ -981,8 +984,14 @@ namespace Config
     double Table::GetDouble(const std::string& path)
     {
         toml::value& tval = ResolvePath(path);
-        if (!tval.is_floating())
-            tval = FindDefault(path, 0.0, DefaultDoubles);
+        if (!tval.is_floating()) {
+#ifdef MELONPRIME_DS
+            if (path == MelonPrime::CfgKey::AimYScale)
+                SetDouble(path, FindDefault(path, 0.0, DefaultDoubles));
+            else
+#endif
+                tval = FindDefault(path, 0.0, DefaultDoubles);
+        }
 
         return tval.as_floating();
     }
@@ -1049,6 +1058,10 @@ namespace Config
     {
         toml::value& tval = ResolvePath(path);
         toml::floating_format_info info = { .prec = 10 };
+#ifdef MELONPRIME_DS
+        if (path == MelonPrime::CfgKey::AimYScale)
+            info.prec = std::numeric_limits<double>::max_digits10;
+#endif
         tval = toml::value(val, info);
     }
 

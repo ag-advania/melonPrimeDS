@@ -2,6 +2,7 @@
 
 #include "Config.h"
 #include "MelonPrimeDef.h"
+#include "MelonPrimeAimScale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,7 +20,6 @@ namespace {
 #endif
 }
 
-constexpr int64_t kAimOneFp = 1LL << 14;
 constexpr int64_t kMorphBoostMaxRequiredMovement = 46339;
 
 [[nodiscard]] int32_t CalculateMorphBoostSwipeThresholdSq(int requiredMovement) noexcept
@@ -124,12 +124,10 @@ RuntimeConfigSnapshot LoadRuntimeConfigSnapshot(Config::Table& cfg) noexcept
     s.directInvocationZoom = zoomInputMethod == ZoomInputMethod::NewDirectInvocation;
 #endif
 
-    const int zoomAimScalePct = std::clamp(cfg.GetInt(CfgKey::ZoomAimScalePct), 10, 300);
-    s.zoomAimScaleQ14 = static_cast<uint32_t>(
-        (static_cast<int64_t>(zoomAimScalePct) * kAimOneFp + 50) / 100);
-    s.zoomAimScaleEnable =
-        cfg.GetBool(CfgKey::ZoomAimScaleEnable)
-        && s.zoomAimScaleQ14 != static_cast<uint32_t>(kAimOneFp);
+    s.zoomAimScalePercent = std::clamp(cfg.GetInt(CfgKey::ZoomAimScalePct),
+        AimScale::kMinZoomPercent, AimScale::kMaxZoomPercent);
+    s.zoomAimScaleEnable = cfg.GetBool(CfgKey::ZoomAimScaleEnable)
+        && s.zoomAimScalePercent != 100;
 
     const int morphBoostRequiredMovement = cfg.GetInt(CfgKey::MorphBoostSwipeDistance);
     // Legacy V12/V13 migration: before the explicit parent existed, distance 0
@@ -175,9 +173,11 @@ RuntimeConfigSnapshot LoadRuntimeConfigSnapshot(Config::Table& cfg) noexcept
 AimSensitivitySnapshot LoadAimSensitivitySnapshot(Config::Table& cfg) noexcept
 {
     AimSensitivitySnapshot s{};
-    s.aimSensitivity = cfg.GetInt(CfgKey::AimSens);
-    s.aimYScale = static_cast<float>(cfg.GetDouble(CfgKey::AimYScale));
-    s.aimSensiFactor = static_cast<float>(s.aimSensitivity) * 0.01f;
+    s.aimSensitivity = std::clamp(cfg.GetInt(CfgKey::AimSens), 0, AimScale::kMaxSensitivity);
+    const double stored = cfg.GetDouble(CfgKey::AimYScale);
+    const int mode = cfg.HasKey(CfgKey::AimYScaleMode) ? cfg.GetInt(CfgKey::AimYScaleMode) : -1;
+    s.aimYScale = AimScale::ResolveScale(AimScale::ResolveMode(mode, stored), stored);
+    s.aimSensiFactor = static_cast<double>(s.aimSensitivity) / 100.0;
     s.aimCombinedY = s.aimSensiFactor * s.aimYScale;
     return s;
 }
@@ -191,7 +191,7 @@ AimConfigSnapshot LoadAimConfigSnapshot(Config::Table& cfg) noexcept
     s.aimSensiFactor = sens.aimSensiFactor;
     s.aimCombinedY = sens.aimCombinedY;
     const double v = cfg.GetDouble(CfgKey::AimAdjust);
-    s.aimAdjust = static_cast<float>(std::max(0.0, std::isnan(v) ? 0.0 : v));
+    s.aimAdjust = std::clamp(std::isfinite(v) ? v : 0.0, 0.0, 100.0);
     return s;
 }
 

@@ -213,35 +213,36 @@
 											</widget>
 										</item>
 										<item row="20" column="0">
-											<widget class="QDoubleSpinBox" name="metroidAimYAxisScaleSpinBox">
-												<property name="minimum">
-													<double>0.000001</double>
-												</property>
-												<property name="maximum">
-													<double>2</double>
-												</property>
-												<property name="singleStep">
-													<double>0.1</double>
-												</property>
-												<property name="decimals">
-													<number>6</number>
-												</property>
-												<property name="value">
-													<double>1.942900</double>
-												</property>
+											<widget class="QWidget" name="metroidAimYAxisScaleControls">
+												<layout class="QVBoxLayout" name="metroidAimYAxisScaleLayout">
+													<property name="leftMargin"><number>0</number></property>
+													<property name="topMargin"><number>0</number></property>
+													<property name="rightMargin"><number>0</number></property>
+													<property name="bottomMargin"><number>0</number></property>
+													<item>
+														<widget class="QComboBox" name="metroidAimYAxisScaleModeCombo">
+															<item><property name="text"><string>X/Y 1:1 (Default)</string></property></item>
+															<item><property name="text"><string>MPH original</string></property></item>
+															<item><property name="text"><string>Custom</string></property></item>
+														</widget>
+													</item>
+													<item>
+														<widget class="QLineEdit" name="metroidAimYAxisScaleEdit"/>
+													</item>
+												</layout>
 											</widget>
 										</item>
 										<item row="20" column="1">
 											<widget class="QLabel" name="metroidAimYAxisScaleLabel">
 												<property name="text">
-													<string>Aim Y-Axis Scale (default: 1.9429)</string>
+													<string>Aim Y-Axis Scale</string>
 												</property>
 											</widget>
 										</item>
 										<item row="21" column="0" colspan="2">
 											<widget class="QLabel" name="metroidAimYAxisScaleLabel2">
 												<property name="text">
-													<string>(1.5147 = MPH native; 1.9429 = matching X/Y angular velocity)</string>
+													<string>(1.0 = MPH original; 2211/1138 = matching X/Y angular velocity)</string>
 												</property>
 												<property name="wordWrap">
 													<bool>true</bool>

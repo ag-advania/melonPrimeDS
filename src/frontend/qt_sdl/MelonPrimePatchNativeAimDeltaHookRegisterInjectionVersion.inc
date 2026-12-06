@@ -296,10 +296,8 @@
 
                 const bool hasLateX = lateX != 0;
                 const bool hasLateY = lateY != 0;
-                int64_t resX = m_aimResidualX + static_cast<int64_t>(lateX) * m_aimEffectiveFixedScaleX;
-                int64_t resY = m_aimResidualY + static_cast<int64_t>(lateY) * m_aimEffectiveFixedScaleY;
-                resX = ClampAimResidual(resX, AIM_MAX_RESIDUAL);
-                resY = ClampAimResidual(resY, AIM_MAX_RESIDUAL);
+                int64_t resX = AimScale::Accumulate(m_aimResidualX, lateX, m_aimEffectiveFixedScaleX);
+                int64_t resY = AimScale::Accumulate(m_aimResidualY, lateY, m_aimEffectiveFixedScaleY);
 
                 // Match the main accumulator path: truncate signed fixed-point
                 // toward zero and only emit on an axis that received fresh input.
@@ -313,9 +311,9 @@
                 if ((lateOutX | lateOutY) != 0)
                 {
                     if (hasLateX)
-                        resX -= static_cast<int64_t>(lateOutX) << AIM_DIRECT_BITS;
+                        resX -= static_cast<int64_t>(lateOutX) * (int64_t{1} << AIM_DIRECT_BITS);
                     if (hasLateY)
-                        resY -= static_cast<int64_t>(lateOutY) << AIM_DIRECT_BITS;
+                        resY -= static_cast<int64_t>(lateOutY) * (int64_t{1} << AIM_DIRECT_BITS);
 
                     outX += lateOutX;
                     outY += lateOutY;

@@ -9,6 +9,10 @@
 #include <QTabWidget>
 #include <QSpinBox>
 #include <QDoubleSpinBox>
+#include <QDoubleValidator>
+#include <QLocale>
+#include <QMessageBox>
+#include <limits>
 #include <QLineEdit>
 #include <QComboBox>
 #include <QFontComboBox>
@@ -54,6 +58,7 @@
 #include "ui_MelonPrimeInputConfig.h"
 #include "Config.h"
 #include "MelonPrimeDef.h"
+#include "../MelonPrimeAimScale.h"
 #include "../MelonPrimeHudGeometry.h"
 #include "../MelonPrimeHudPropSchema.inc"
 #include "MelonPrimeLocalization.h"
@@ -154,6 +159,19 @@ MelonPrimeInputConfig::MelonPrimeInputConfig(EmuInstance* emu, QWidget* parent) 
     emuInstance(emu)
 {
     ui->setupUi(this);
+    auto* aimScaleValidator = new QDoubleValidator(
+        MelonPrime::AimScale::kMinCustom, MelonPrime::AimScale::kMaxCustom, -1,
+        ui->metroidAimYAxisScaleEdit);
+    QLocale aimScaleLocale = QLocale::c();
+    aimScaleLocale.setNumberOptions(QLocale::RejectGroupSeparator | QLocale::OmitGroupSeparator);
+    aimScaleValidator->setLocale(aimScaleLocale);
+    aimScaleValidator->setNotation(QDoubleValidator::ScientificNotation);
+    ui->metroidAimYAxisScaleEdit->setValidator(aimScaleValidator);
+    ui->metroidAimYAxisScaleEdit->setText(QString::number(
+        MelonPrime::AimScale::kEqual, 'g', std::numeric_limits<double>::max_digits10));
+    connect(ui->metroidAimYAxisScaleModeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, [this](int) { updateAimYAxisScaleEditor(); });
+    updateAimYAxisScaleEditor();
 
 #ifdef __APPLE__ // scatter-budget-exempt: video-quality preset UI gate, not input dispatch
     DisableMacComputeVideoQualityButton(ui);
@@ -453,7 +471,7 @@ void MelonPrimeInputConfig::buildSettingBindings()
         // Low-Latency Aim Mode combo block.
         { C::MphSens,        K::DoubleSpinDouble, ui->metroidMphSensitvitySpinBox },     // 0
         { C::AimSens,        K::SpinInt,          ui->metroidAimSensitvitySpinBox },     // 1
-        { C::AimYScale,      K::DoubleSpinDouble, ui->metroidAimYAxisScaleSpinBox },     // 2
+        { C::AimYScale,      K::AimYAxisScale,   ui->metroidAimYAxisScaleModeCombo },   // 2
         { C::AimAdjust,      K::DoubleSpinDouble, ui->metroidAimAdjustSpinBox },         // 3
         { C::SnapTap,        K::CheckBool,        ui->cbMetroidEnableSnapTap },          // 4
         { C::DataUnlock,     K::CheckBool,        ui->cbMetroidUnlockAll },              // 5
@@ -569,6 +587,9 @@ void MelonPrimeInputConfig::loadBindingsRange(Config::Table& instcfg, int begin,
         case SettingKind::DoubleSpinDouble:
             static_cast<QDoubleSpinBox*>(b.widget)->setValue(instcfg.GetDouble(b.key));
             break;
+        case SettingKind::AimYAxisScale:
+            loadAimYAxisScale(instcfg);
+            break;
         }
     }
 }
@@ -594,8 +615,61 @@ void MelonPrimeInputConfig::saveBindings(Config::Table& instcfg)
         case SettingKind::DoubleSpinDouble:
             instcfg.SetDouble(b.key, static_cast<QDoubleSpinBox*>(b.widget)->value());
             break;
+        case SettingKind::AimYAxisScale:
+            saveAimYAxisScale(instcfg);
+            break;
         }
     }
+}
+
+void MelonPrimeInputConfig::loadAimYAxisScale(Config::Table& instcfg)
+{
+    using namespace MelonPrime;
+    const double stored = instcfg.GetDouble(CfgKey::AimYScale);
+    const int savedMode = instcfg.HasKey(CfgKey::AimYScaleMode)
+        ? instcfg.GetInt(CfgKey::AimYScaleMode) : -1;
+    const auto mode = AimScale::ResolveMode(savedMode, stored);
+    const double value = AimScale::ResolveScale(mode, stored);
+    const QSignalBlocker blocker(ui->metroidAimYAxisScaleModeCombo);
+    ui->metroidAimYAxisScaleModeCombo->setCurrentIndex(static_cast<int>(mode));
+    ui->metroidAimYAxisScaleEdit->setText(QString::number(
+        value, 'g', std::numeric_limits<double>::max_digits10));
+    updateAimYAxisScaleEditor();
+}
+
+void MelonPrimeInputConfig::updateAimYAxisScaleEditor()
+{
+    const bool custom = ui->metroidAimYAxisScaleModeCombo->currentIndex()
+        == static_cast<int>(MelonPrime::AimScale::Mode::Custom);
+    ui->metroidAimYAxisScaleEdit->setVisible(custom);
+}
+
+bool MelonPrimeInputConfig::validateAimYAxisScale()
+{
+    if (ui->metroidAimYAxisScaleModeCombo->currentIndex()
+        != static_cast<int>(MelonPrime::AimScale::Mode::Custom))
+        return true;
+    bool ok = false;
+    const double value = QLocale::c().toDouble(ui->metroidAimYAxisScaleEdit->text(), &ok);
+    if (ok && ui->metroidAimYAxisScaleEdit->hasAcceptableInput()
+        && MelonPrime::AimScale::ValidCustom(value))
+        return true;
+    QMessageBox::warning(this, ui->metroidAimYAxisScaleLabel->text(),
+        QStringLiteral("0.000001 ≤ Y ≤ 2"));
+    ui->metroidAimYAxisScaleEdit->setFocus();
+    return false;
+}
+
+void MelonPrimeInputConfig::saveAimYAxisScale(Config::Table& instcfg)
+{
+    using namespace MelonPrime;
+    const auto mode = static_cast<AimScale::Mode>(ui->metroidAimYAxisScaleModeCombo->currentIndex());
+    bool ok = false;
+    const double custom = QLocale::c().toDouble(ui->metroidAimYAxisScaleEdit->text(), &ok);
+    if (mode == AimScale::Mode::Custom && (!ok || !AimScale::ValidCustom(custom)))
+        return; // Defensive; dialog accept validates before any settings are saved.
+    instcfg.SetInt(CfgKey::AimYScaleMode, static_cast<int>(mode));
+    instcfg.SetDouble(CfgKey::AimYScale, AimScale::ResolveScale(mode, custom));
 }
 
 void MelonPrimeInputConfig::setupSensitivityAndToggles(Config::Table& instcfg)
@@ -1543,7 +1617,7 @@ void MelonPrimeInputConfig::updateAimControlsForStylusMode(bool stylusEnabled)
     const bool enableAimControls = !stylusEnabled || directAimEnabled;
     ui->metroidAimSensitvitySpinBox->setEnabled(enableAimControls);
     ui->metroidAimSensitvityLabel->setEnabled(enableAimControls);
-    ui->metroidAimYAxisScaleSpinBox->setEnabled(enableAimControls);
+    ui->metroidAimYAxisScaleControls->setEnabled(enableAimControls);
     ui->metroidAimYAxisScaleLabel->setEnabled(enableAimControls);
     ui->metroidAimYAxisScaleLabel2->setEnabled(enableAimControls);
     ui->metroidAimAdjustSpinBox->setEnabled(enableAimControls);
@@ -1775,6 +1849,13 @@ void MelonPrimeInputConfig::on_metroidResetSensitivityValues_clicked()
         case SettingKind::DoubleSpinDouble:
             static_cast<QDoubleSpinBox*>(widget)->setValue(
                 instcfg.GetDefaultDouble(binding.key));
+            break;
+        case SettingKind::AimYAxisScale:
+            ui->metroidAimYAxisScaleModeCombo->setCurrentIndex(
+                instcfg.GetDefaultInt(MelonPrime::CfgKey::AimYScaleMode));
+            ui->metroidAimYAxisScaleEdit->setText(QString::number(
+                instcfg.GetDefaultDouble(binding.key), 'g', std::numeric_limits<double>::max_digits10));
+            updateAimYAxisScaleEditor();
             break;
         }
     }

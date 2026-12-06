@@ -249,6 +249,15 @@ void InputConfigDialog::populatePage(QWidget* page,
     page->setLayout(main_layout);
 }
 
+#ifdef MELONPRIME_DS
+void InputConfigDialog::accept()
+{
+    if (melonPrimeInputConfig && !melonPrimeInputConfig->validateAimYAxisScale())
+        return;
+    QDialog::accept();
+}
+#endif
+
 void InputConfigDialog::on_InputConfigDialog_accepted()
 {
     Config::Table& instcfg = emuInstance->getLocalConfig();

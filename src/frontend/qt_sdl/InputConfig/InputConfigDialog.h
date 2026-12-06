@@ -110,6 +110,7 @@ public:
     ~InputConfigDialog();
 
 #ifdef MELONPRIME_DS
+    void accept() override;
     bool pollJoystickMapping(int oldMapping, const int* axesRest,
                              int& outMapping);
     void captureJoystickAxisRest(int* axesRest, int count);

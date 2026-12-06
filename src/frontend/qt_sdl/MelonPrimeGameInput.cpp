@@ -68,21 +68,21 @@ namespace MelonPrime {
 
     void MelonPrimeCore::ApplyRuntimeAimSensitivity(int sensitivity)
     {
-        m_runtimeAimSensitivity = std::max(1, sensitivity);
+        m_runtimeAimSensitivity = std::clamp(sensitivity, 1, AimScale::kMaxSensitivity);
         m_aimSensiFactor =
-            static_cast<float>(m_runtimeAimSensitivity) * 0.01f;
+            static_cast<double>(m_runtimeAimSensitivity) / 100.0;
         m_aimCombinedY = m_aimSensiFactor * m_runtimeAimYScale;
         RecalcAimFixedPoint();
     }
 
     void MelonPrimeCore::RecalcAimFixedPoint()
     {
-        m_aimFixedScaleX = static_cast<int32_t>(m_aimSensiFactor * AIM_ONE_FP + 0.5f);
-        m_aimFixedScaleY = static_cast<int32_t>(m_aimCombinedY * AIM_ONE_FP + 0.5f);
+        m_aimFixedScaleX = AimScale::Quantize(m_aimSensiFactor);
+        m_aimFixedScaleY = AimScale::Quantize(m_aimCombinedY);
         RecalcAimEffectiveFixedScale();
 
         if (m_aimAdjust > 0.0f) {
-            m_aimFixedAdjust = static_cast<int64_t>(m_aimAdjust * AIM_ONE_FP + 0.5f);
+            m_aimFixedAdjust = AimScale::Quantize(m_aimAdjust);
             m_aimFixedSnapThresh = AIM_ONE_FP;
         }
         else {
@@ -106,20 +106,20 @@ namespace MelonPrime {
         m_moonLikeAimFastStepQ12 = s.moonLikeAimFastStepQ12;
         m_moonLikeAimFastThresholdQ12 = s.moonLikeAimFastThresholdQ12;
 
-        m_zoomAimScaleQ14 = s.zoomAimScaleQ14;
+        m_zoomAimScalePercent = s.zoomAimScalePercent;
         m_enableZoomAimScale = s.zoomAimScaleEnable;
         // A settings change must not wait for this frame's cached sample.
         m_zoomAimSampledRam = nullptr;
         m_zoomAimSampledFrame = 0xFFFFFFFFu;
         if (!m_enableZoomAimScale) {
-            if (m_activeZoomAimScaleQ14 != static_cast<uint32_t>(AIM_ONE_FP)) {
-                m_activeZoomAimScaleQ14 = static_cast<uint32_t>(AIM_ONE_FP);
+            if (m_activeZoomAimScalePercent != 100) {
+                m_activeZoomAimScalePercent = 100;
                 RecalcAimEffectiveFixedScale();
             }
         }
-        else if (m_activeZoomAimScaleQ14 != static_cast<uint32_t>(AIM_ONE_FP)
-                 && m_activeZoomAimScaleQ14 != m_zoomAimScaleQ14) {
-            m_activeZoomAimScaleQ14 = m_zoomAimScaleQ14;
+        else if (m_activeZoomAimScalePercent != 100
+                 && m_activeZoomAimScalePercent != m_zoomAimScalePercent) {
+            m_activeZoomAimScalePercent = m_zoomAimScalePercent;
             RecalcAimEffectiveFixedScale();
         }
 
@@ -933,14 +933,6 @@ namespace MelonPrime {
         }
     }
 
-    [[nodiscard]] static FORCE_INLINE int64_t ClampAimResidual(
-        const int64_t value, const int64_t limit) noexcept
-    {
-        if (LIKELY(value <= limit && value >= -limit))
-            return value;
-        return (value < 0) ? -limit : limit;
-    }
-
     // Convert signed fixed-point to an integer by truncating toward zero.
     // A signed arithmetic right shift rounds negative values toward -infinity:
     // e.g. -1 >> 12 == -1. That turns any tiny negative residual into a real
@@ -956,11 +948,11 @@ namespace MelonPrime {
     // =========================================================================
     // ApplyAim - branchless deadzone/snap helper for the legacy aim path.
     //
-    // Input:  raw     Q14 fixed-point residual for one axis
-    //         adjT    deadzone threshold (Q14)
-    //         snapT   snap threshold (Q14); 0 disables snap
+    // Input:  raw     Q32 fixed-point residual for one axis
+    //         adjT    deadzone threshold (Q32)
+    //         snapT   snap threshold (Q32); 0 disables snap
     //
-    // Output: Q14→int16 reduced value (consumed portion)
+    // Output: Q32→int16 reduced value (consumed portion)
     //
     // All branches are replaced with arithmetic using sign-extension tricks:
     //   isDeadzone / isSnap produce 0 or -1 masks via SAR 63.
@@ -971,7 +963,7 @@ namespace MelonPrime {
     [[nodiscard]] static FORCE_INLINE int16_t ApplyAim(
         int64_t raw, int64_t adjT, int64_t snapT) noexcept
     {
-        constexpr int kFracBits = 14; // AIM_FRAC_BITS
+        constexpr int kFracBits = AimScale::kFractionBits;
         const int64_t sign      = raw >> 63;
         const int64_t absRaw    = (raw ^ sign) - sign;
         const int64_t isDeadzone = (absRaw - adjT) >> 63;
@@ -986,16 +978,15 @@ namespace MelonPrime {
 
     void MelonPrimeCore::RecalcAimEffectiveFixedScale()
     {
-        if (m_activeZoomAimScaleQ14 == static_cast<uint32_t>(AIM_ONE_FP)) {
+        if (m_activeZoomAimScalePercent == 100) {
             m_aimEffectiveFixedScaleX = m_aimFixedScaleX;
             m_aimEffectiveFixedScaleY = m_aimFixedScaleY;
             return;
         }
 
-        m_aimEffectiveFixedScaleX = static_cast<int32_t>(
-            ZoomStatus::ApplyQ14Scale(m_aimFixedScaleX, m_activeZoomAimScaleQ14));
-        m_aimEffectiveFixedScaleY = static_cast<int32_t>(
-            ZoomStatus::ApplyQ14Scale(m_aimFixedScaleY, m_activeZoomAimScaleQ14));
+        const double zoom = static_cast<double>(m_activeZoomAimScalePercent) / 100.0;
+        m_aimEffectiveFixedScaleX = AimScale::Quantize(m_aimSensiFactor * zoom);
+        m_aimEffectiveFixedScaleY = AimScale::Quantize(m_aimCombinedY * zoom);
     }
 
     void MelonPrimeCore::UpdateZoomAimEffectiveScale(bool authoritative)
@@ -1003,7 +994,7 @@ namespace MelonPrime {
         if (LIKELY(!m_enableZoomAimScale))
             return;
 
-        uint32_t nextScaleQ14 = static_cast<uint32_t>(AIM_ONE_FP);
+        int nextScalePercent = 100;
 #ifdef MELONPRIME_DS
         melonDS::NDS* nds = emuInstance ? emuInstance->getNDS() : nullptr;
         const melonDS::u8* ram = nds ? nds->MainRAM : nullptr;
@@ -1030,17 +1021,17 @@ namespace MelonPrime {
         if (!scope.valid)
             m_zoomAimCanZoomCache = {};
         if (scope.valid && scope.rawVisible)
-            nextScaleQ14 = m_zoomAimScaleQ14;
+            nextScalePercent = m_zoomAimScalePercent;
         MelonPrimePerf::RecordZoomAimSample(
-            nextScaleQ14 != static_cast<uint32_t>(AIM_ONE_FP),
-            nextScaleQ14 != m_activeZoomAimScaleQ14);
+            nextScalePercent != 100,
+            nextScalePercent != m_activeZoomAimScalePercent);
 #else
         (void)authoritative;
 #endif
-        if (LIKELY(nextScaleQ14 == m_activeZoomAimScaleQ14))
+        if (LIKELY(nextScalePercent == m_activeZoomAimScalePercent))
             return;
 
-        m_activeZoomAimScaleQ14 = nextScaleQ14;
+        m_activeZoomAimScalePercent = nextScalePercent;
         RecalcAimEffectiveFixedScale();
         // The residual is deliberately kept. It is fractional carry expressed in
         // *output* aim units, not in input units, so a change to the input scale
@@ -1203,23 +1194,16 @@ namespace MelonPrime {
             if (UNLIKELY(m_enableZoomAimScale))
                 UpdateZoomAimEffectiveScale();
 
-            int64_t resX = m_aimResidualX;
-            int64_t resY = m_aimResidualY;
-
-            // P-17: Accumulate into residual (Q14 fixed-point).
-            resX += static_cast<int64_t>(deltaX) * m_aimEffectiveFixedScaleX;
-            resY += static_cast<int64_t>(deltaY) * m_aimEffectiveFixedScaleY;
-
-            // P-29a: Clamp only when residual escapes the normal range.
-            resX = ClampAimResidual(resX, AIM_MAX_RESIDUAL);
-            resY = ClampAimResidual(resY, AIM_MAX_RESIDUAL);
+            // Saturate before an extreme delta can overflow the Q32 product.
+            int64_t resX = AimScale::Accumulate(m_aimResidualX, deltaX, m_aimEffectiveFixedScaleX);
+            int64_t resY = AimScale::Accumulate(m_aimResidualY, deltaY, m_aimEffectiveFixedScaleY);
 
             if (AimBypassesDsSmoothing()) {
                 // =========================================================
                 // P-18a+b: Direct path (ASM patch enabled, or Dual preset)
                 //
-                // >> 12 = >> 14 then << 2, but in one operation.
-                // This preserves 2 extra fractional bits that >> 14 discards,
+                // Reduce by AIM_DIRECT_BITS, retaining two extra output bits.
+                // This preserves 2 extra fractional bits that a legacy reduction discards,
                 // giving 4x finer resolution (minimum output ±1 vs ±4).
                 //
                 // No deadzone: mouse raw input has zero noise at rest
@@ -1241,9 +1225,9 @@ namespace MelonPrime {
 
                 // Subtract only the portion actually emitted on an active axis.
                 if (hasDeltaX)
-                    resX -= static_cast<int64_t>(outX) << AIM_DIRECT_BITS;
+                    resX -= static_cast<int64_t>(outX) * (int64_t{1} << AIM_DIRECT_BITS);
                 if (hasDeltaY)
-                    resY -= static_cast<int64_t>(outY) << AIM_DIRECT_BITS;
+                    resY -= static_cast<int64_t>(outY) * (int64_t{1} << AIM_DIRECT_BITS);
 
                 if ((outX | outY) == 0) {
                     m_aimResidualX = m_enableAimAccumulator ? resX : 0;
@@ -1267,7 +1251,7 @@ namespace MelonPrime {
                 }
                 else {
                     // Direct write fallback — no << ampShift needed.
-                    // >> 12 already produces the same scale as the old >> 14 << 2.
+                    // The direct reduction produces the same fourfold output scale.
                     WriteAimDelta(outX, outY);
                 }
             }
@@ -1305,9 +1289,9 @@ namespace MelonPrime {
                 const int16_t outY = hasDeltaY ? ApplyAim(resY, adjT, snapT) : 0;
 
                 if (hasDeltaX)
-                    resX -= static_cast<int64_t>(outX) << AIM_FRAC_BITS;
+                    resX -= static_cast<int64_t>(outX) * AIM_ONE_FP;
                 if (hasDeltaY)
-                    resY -= static_cast<int64_t>(outY) << AIM_FRAC_BITS;
+                    resY -= static_cast<int64_t>(outY) * AIM_ONE_FP;
 
                 if ((outX | outY) == 0) {
                     m_aimResidualX = m_enableAimAccumulator ? resX : 0;

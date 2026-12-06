@@ -95,6 +95,7 @@ namespace MelonPrime {
         inline constexpr const char* MorphBoostSwipeEnabled = "Metroid.Input.MorphBoostSwipeEnabled"; // MELONPRIME_MORPH_BOOST_MODE_CONTROLS_V14
         inline constexpr const char* MorphBoostCustomRawThreshold = "Metroid.Input.MorphBoostCustomRawThreshold"; // MELONPRIME_MORPH_BOOST_MODE_CONTROLS_V14
         inline constexpr const char* AimYScale       = "Metroid.Sensitivity.AimYAxisScale";
+        inline constexpr const char* AimYScaleMode   = "Metroid.Sensitivity.AimYAxisScaleMode";
         inline constexpr const char* AimAdjust       = "Metroid.Aim.Adjust";
         inline constexpr const char* ZoomAimScaleEnable = "Metroid.Aim.ZoomScale.Enable";
         inline constexpr const char* ZoomAimScalePct = "Metroid.Aim.ZoomScale.Percent";
