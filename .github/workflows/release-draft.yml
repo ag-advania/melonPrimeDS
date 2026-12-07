@@ -1,0 +1,174 @@
+name: Release Draft
+
+# Builds every supported platform from `main` and prepares a DRAFT release
+# (tag `ReleaseX.Y.Z`) with the four platform ZIPs and pre-filled notes.
+# Nothing is public until a maintainer edits the notes and presses Publish; the
+# tag itself is only created by GitHub at that moment.
+#
+# See docs/development/release/release-draft.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version such as 3.5.4 (empty: previous release + 1)"
+        required: false
+        type: string
+
+concurrency:
+  group: melonprimeds-release-draft
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # Everything that can be rejected is rejected here, before an hour of builds.
+  prepare:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    permissions:
+      # Draft releases are only visible to tokens with write access.
+      contents: write
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+
+    steps:
+      - name: Require the main branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases are built from main. Re-run with 'Use workflow from: main'."
+          exit 1
+
+      - name: Check out sources
+        uses: actions/checkout@v6
+        with:
+          # Full history and tags: needed to list changes since the last release.
+          fetch-depth: 0
+
+      - name: Resolve version and compose notes
+        id: resolve
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python tools/ci/release/prepare-release-draft.py \
+            --version "${VERSION}" --notes release-notes.md >> "${GITHUB_OUTPUT}"
+          cat "${GITHUB_OUTPUT}"
+
+      - name: Refuse to touch a published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if draft="$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            if [ "${draft}" != "true" ]; then
+              echo "::error::${TAG} is already published. Choose another version."
+              exit 1
+            fi
+          elif git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists. Choose another version."
+            exit 1
+          fi
+
+      - name: Keep the composed notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  windows:
+    name: Build Windows
+    needs: [prepare]
+    uses: ./.github/workflows/build-windows.yml
+
+  macos:
+    name: Build macOS
+    needs: [prepare]
+    uses: ./.github/workflows/build-macos.yml
+
+  linux:
+    name: Build Linux
+    needs: [prepare]
+    uses: ./.github/workflows/build-ubuntu.yml
+
+  bsd:
+    name: Build BSD
+    needs: [prepare]
+    uses: ./.github/workflows/build-bsd.yml
+
+  draft:
+    name: Create draft release
+    needs: [prepare, windows, macos, linux, bsd]
+    if: github.repository == 'ag-advania/melonPrimeDS'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Download Windows build
+        uses: actions/download-artifact@v8
+        with:
+          name: melonPrimeDS-windows-x86_64
+          path: staging/windows
+
+      - name: Package Windows build
+        run: |
+          set -euo pipefail
+          test -s staging/windows/melonPrimeDS.exe
+          mkdir -p dist
+          zip -j dist/melonPrimeDS-windows-x86_64.zip staging/windows/melonPrimeDS.exe
+
+      # Published byte-for-byte as the build workflows produced them.
+      - name: Download platform bundles
+        uses: actions/download-artifact@v8
+        with:
+          pattern: melonPrimeDS-*-all*
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+
+      # Linux/BSD jobs run with continue-on-error, so a missing architecture
+      # only shows up here. Same gate as the nightly release.
+      - name: Verify release payload
+        run: python tools/ci/release/verify-nightly-assets.py --dist dist --write-sums
+
+      - name: Download composed notes
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+
+      - name: Create or refresh the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if draft="$(gh release view "${TAG}" --json isDraft --jq .isDraft 2>/dev/null)"; then
+            # Published while the builds were running: leave it alone.
+            test "${draft}" = "true"
+            # Notes may have been edited by hand, so only the commit moves.
+            gh release edit "${TAG}" --target "${GITHUB_SHA}"
+            gh release upload "${TAG}" dist/*.zip --clobber
+          else
+            gh release create "${TAG}" dist/*.zip \
+              --draft \
+              --target "${GITHUB_SHA}" \
+              --title "${TAG}" \
+              --notes-file release-notes.md
+          fi
+          url="$(gh release view "${TAG}" --json url --jq .url)"
+          {
+            echo "### Draft ${TAG} is ready"
+            echo
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Edit the Changes section, then publish: ${url}"
+          } >> "${GITHUB_STEP_SUMMARY}"
