@@ -528,7 +528,7 @@
             {MenuLangId::EnglishUS, "Octoliths"},
             {MenuLangId::Dutch, "Octolieten"},
             {MenuLangId::Greek, "Οκτόλιθοι"},
-            {MenuLangId::Korean, "옥톨리스"},
+            {MenuLangId::Korean, "옥토리스"},
             {MenuLangId::Swedish, "Octoliter"},
             {MenuLangId::Spanish, "Octolitos"},
             {MenuLangId::SpanishLatAm, "Octolitos"},
