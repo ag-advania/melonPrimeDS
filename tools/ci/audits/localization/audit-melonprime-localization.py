@@ -573,6 +573,44 @@ def main() -> int:
     require(not empty_object, "Object translations have no empty string fields")
 
     exact_by_key = {str(row["key"]): row for row in exact_rows}
+    # A help label that mentions a setting should use the actual menu/option names.
+    section_key = "GAME FEATURE IMPROVEMENTS"
+    target_key = "Show Enemy Target Information Online"
+    hint_key = (
+        "Online play also needs " + target_key + ", under " + section_key
+        + ". Metroid Prime Hunters does not produce the last-hit target information "
+        "on Nintendo WFC / Wiimmfi unless that fix is enabled. Local Wireless works without it."
+    )
+    target_hint = exact_by_key[hint_key]["values"]
+    section_names = exact_by_key[section_key]["values"]
+    option_names = exact_by_key[target_key]["values"]
+    missing_target_labels = [
+        lang for lang, text in target_hint.items()
+        if not section_names.get(lang) or section_names[lang] not in text
+        or not option_names.get(lang) or option_names[lang] not in text
+    ]
+    require(
+        not missing_target_labels,
+        "Enemy-target hint matches localized settings"
+        + (": " + ", ".join(missing_target_labels) if missing_target_labels else ""),
+    )
+    hint_path = QT_SDL / "InputConfig" / "MelonPrimeInputConfigHudDialogProps.inc"
+    hint_props = read_text(hint_path)
+    require(hint_props.count(hint_key) == 1, "Enemy-target hint appears once in HUD settings")
+    require("Online play also needs Show Enemy HP Meter Online" not in hint_props,
+            "HUD settings do not reference the obsolete enemy-target option")
+
+    # Mode names in the sidebar and score toggles must agree wherever these
+    # controls have a common translation.
+    mode_labels = {"Battle": "Battle", "Bounty": "Bounty", "Survival": "Survival",
+                   "Defender": "Defender", "Prime": "Prime Hunter"}
+    for lang in ("Japanese", "French", "Italian", "German", "Spanish"):
+        for sidebar, mode in mode_labels.items():
+            label = exact_by_key[sidebar]["values"][lang]
+            control = exact_by_key["Hide Score: " + mode]["values"][lang]
+            require(label.casefold() in control.casefold(),
+                    f"{lang}: score toggle matches {mode} sidebar label")
+
     missing_representatives = [key for key in REPRESENTATIVE_KEYS if key not in exact_by_key]
     require(not missing_representatives, "Representative exact keys are present")
 
