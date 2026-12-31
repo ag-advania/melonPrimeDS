@@ -103,7 +103,7 @@
             {MenuLangId::Danish, "Skjul camouflage-HUD"},
             {MenuLangId::German, "Tarnungs-HUD ausblenden"},
             {MenuLangId::Turkish, "Görünmezlik HUD'unu gizle"},
-            {MenuLangId::Japanese, "クロークHUDを非表示"},
+            {MenuLangId::Japanese, "ステルスHUDを非表示"},
             {MenuLangId::Norwegian, "Skjul kamuflasje-HUD"},
             {MenuLangId::Hungarian, "Álcázás HUD elrejtése"},
             {MenuLangId::Finnish, "Piilota naamiointi-HUD"},
