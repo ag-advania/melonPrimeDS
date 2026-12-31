@@ -3820,7 +3820,7 @@
             {MenuLangId::ChineseSimplified, "标签：奥克托利斯"},
             {MenuLangId::ChineseTraditional, "標籤：奧克托利斯"},
             {MenuLangId::ChineseHongKong, "標籤：奧克托利斯"},
-            {MenuLangId::Korean, "라벨: 옥톨리스"},
+            {MenuLangId::Korean, "라벨: 옥토리스"},
             {MenuLangId::Arabic, "التسمية: أوكتوليثات"},
             {MenuLangId::Indonesian, "Tanda: oktolit"},
             {MenuLangId::Ukrainian, "Мітка: октоліти"},

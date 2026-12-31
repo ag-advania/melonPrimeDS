@@ -1795,7 +1795,7 @@
             {MenuLangId::ChineseSimplified, "应用许可证"},
             {MenuLangId::ChineseTraditional, "套用授權"},
             {MenuLangId::ChineseHongKong, "套用授權"},
-            {MenuLangId::Korean, "라이선스 적용"},
+            {MenuLangId::Korean, "헌터 라이센스 적용"},
             {MenuLangId::Arabic, "تطبيق الترخيص"},
             {MenuLangId::Indonesian, "TERAPKAN LISENSI"},
             {MenuLangId::Ukrainian, "ЗАСТОСУВАТИ ЛІЦЕНЗІЮ"},

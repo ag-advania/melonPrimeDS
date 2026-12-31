@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Verify MPH weapon names against the regional Nintendo manuals."""
+"""Check weapon names in the settings and hotkey catalogs."""
 
 from __future__ import annotations
 
@@ -20,9 +20,8 @@ REFERENCE_PATH = (
     / "metroid-prime-hunters-terminology-reference.md"
 )
 
-LANGUAGES = ("Japanese", "German", "Spanish", "French", "Italian")
+LANGUAGES = ("Japanese", "German", "Spanish", "French", "Italian", "Korean")
 
-# Nintendo's Japanese, German, Spanish, French, and Italian MPH manuals.
 OFFICIAL_NAMES = {
     "Power Beam": (
         "パワービーム",
@@ -30,6 +29,7 @@ OFFICIAL_NAMES = {
         "Rayo",
         "Rayon de puissance",
         "Raggio Energia",
+        "파워 빔",
     ),
     "Missile": (
         "ミサイル",
@@ -37,6 +37,7 @@ OFFICIAL_NAMES = {
         "Lanzamisiles",
         "Lance-missiles",
         "Missili",
+        "미사일",
     ),
     "Volt Driver": (
         "ボルトドライバー",
@@ -44,6 +45,7 @@ OFFICIAL_NAMES = {
         "Voltric",
         "Voltar",
         "Raggio Voltaico",
+        "볼트 드라이버",
     ),
     "Magmaul": (
         "マグモール",
@@ -51,6 +53,7 @@ OFFICIAL_NAMES = {
         "Magmaul",
         "Magma",
         "Raggio Magmatico",
+        "마그몰",
     ),
     "Imperialist": (
         "インペリアリスト",
@@ -58,6 +61,7 @@ OFFICIAL_NAMES = {
         "Imperialist",
         "Impérialiste",
         "Raggio Imperium",
+        "임페리얼리스트",
     ),
     "Judicator": (
         "ジュディケイター",
@@ -65,6 +69,7 @@ OFFICIAL_NAMES = {
         "Judicator",
         "Justicier",
         "Raggio del Giudizio",
+        "쥬디케이터",
     ),
     "Shock Coil": (
         "ショックコイル",
@@ -72,6 +77,7 @@ OFFICIAL_NAMES = {
         "Neutrinarm",
         "Hélicoïchoc",
         "Raggio Shock",
+        "쇼크 코일",
     ),
     "Battlehammer": (
         "バトルハンマー",
@@ -79,18 +85,20 @@ OFFICIAL_NAMES = {
         "Destruktor",
         "Marteau",
         "Raggio da Guerra",
+        "배틀 해머",
     ),
 }
 
 # Omega Cannon is absent from the manuals' six-subweapon table. These are the
 # repository's preferred display forms from the terminology reference, not a
-# claim that the five regional ROMs use these exact strings.
+# claim about every regional UI.
 PREFERRED_OMEGA_NAMES = (
     "オメガキャノン",
     "Omega-Kanone",
     "Cañón Omega",
     "Canon Oméga",
     "Cannone Omega",
+    "오메가 캐논",
 )
 
 HOTKEY_KEYS = {
@@ -165,11 +173,11 @@ def main() -> int:
                             f"{language} is missing official weapon name {term!r}"
                         )
 
-    # Keep the two legacy catalog aliases usable, but never display the old
-    # identifier-style spellings.
+    # Legacy keys must resolve to the same display value as the canonical key.
     for legacy_key, official_key in (
         ("VoltDriver", "Volt Driver"),
         ("ShockCoil", "Shock Coil"),
+        ("Battle Hammer", "Battlehammer"),
     ):
         values = colors.get(legacy_key)
         if values is None:
@@ -183,7 +191,7 @@ def main() -> int:
                     f"{language} must display {term!r}"
                 )
         stale = [language for language, value in values.items() if legacy_key in value]
-        if stale:
+        if legacy_key in ("VoltDriver", "ShockCoil") and stale:
             errors.append(
                 f"{COLORS_PATH.name}: {legacy_key}: identifier spelling remains for "
                 + ", ".join(stale)
@@ -232,7 +240,7 @@ def main() -> int:
         return 1
 
     print(
-        "[OK] MPH weapon terminology: 8 manual-backed names across 5 regions; "
+        f"[OK] weapon terminology: 8 names across {len(LANGUAGES)} languages; "
         "7 direct hotkeys; preferred Omega Cannon forms"
     )
     return 0
